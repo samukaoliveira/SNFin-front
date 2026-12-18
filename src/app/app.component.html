@@ -1,0 +1,442 @@
+<div class="application">
+  <header class="topbar">
+    <a class="brand" href="#inicio" (click)="$event.preventDefault(); switchTab('home')">
+      <img src="/logo-snfin.png" alt="SNFin">
+    </a>
+
+    <div class="period-control" aria-label="Selecionar competência">
+      <button class="icon-button" type="button" aria-label="Mês anterior" (click)="shiftMonth(-1)">‹</button>
+      <label class="period-label">
+        <span>{{ monthTitle }}</span>
+        <input type="month" name="month" [(ngModel)]="month" (ngModelChange)="changeMonth()" aria-label="Competência">
+      </label>
+      <button class="icon-button" type="button" aria-label="Próximo mês" (click)="shiftMonth(1)">›</button>
+    </div>
+
+    <div class="session-actions">
+      <label class="space-picker" *ngIf="hasMultipleSpaces">
+        <span>Espaço</span>
+        <select name="space" [(ngModel)]="api.space" (ngModelChange)="changeSpace()">
+          <option *ngFor="let space of availableSpaces" [value]="space">{{ space }}</option>
+        </select>
+      </label>
+      <span class="user-chip" *ngIf="identity?.user"><span class="user-avatar">{{ identity?.user?.slice(0, 1) }}</span>{{ identity?.user }}</span>
+      <button class="logout-button" type="button" (click)="signOut()">Sair <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+
+  <nav class="main-nav" aria-label="Navegação principal">
+    <button *ngFor="let tab of tabs" type="button" [class.active]="activeTab === tab.id"
+      [attr.aria-current]="activeTab === tab.id ? 'page' : null" (click)="switchTab(tab.id)">
+      <span class="nav-icon" aria-hidden="true">{{ tab.icon }}</span>
+      <span>{{ tab.label }}</span>
+    </button>
+  </nav>
+
+  <div class="page-alerts" aria-live="polite">
+    <div class="alert error-alert" *ngIf="error" role="alert"><span>!</span>{{ error }}<button type="button" aria-label="Fechar aviso" (click)="error = ''">×</button></div>
+    <div class="alert success-alert" *ngIf="notice"><span>✓</span>{{ notice }}<button type="button" aria-label="Fechar aviso" (click)="notice = ''">×</button></div>
+  </div>
+
+  <main class="page-content">
+    <section class="tab-page" *ngIf="activeTab === 'home'">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">SEU DINHEIRO, DE UM JEITO MAIS CLARO</p>
+          <h1>Visão mensal</h1>
+          <p class="page-subtitle">Resumo de {{ monthTitle.toLocaleLowerCase() }} e movimentações do período.</p>
+        </div>
+        <button class="primary-button" type="button" (click)="openEntry()"><span class="plus-mark">＋</span> Novo lançamento</button>
+      </div>
+
+      <div class="summary-grid" *ngIf="dashboard as d">
+        <article class="summary-card summary-primary">
+          <div class="summary-title"><span class="metric-icon">◉</span><span>Saldo em caixa</span></div>
+          <strong [class.negative]="d.cashBalance < 0">{{ money(d.cashBalance) }}</strong>
+          <span class="summary-caption">Valor liquidado até agora</span>
+        </article>
+        <article class="summary-card">
+          <div class="summary-title"><span class="metric-icon green">↗</span><span>Saldo previsto do mês</span></div>
+          <strong [class.negative]="d.projectedBalance < 0">{{ money(d.projectedBalance) }}</strong>
+          <span class="summary-caption">Inclui receitas e despesas previstas</span>
+        </article>
+        <article class="summary-card">
+          <div class="summary-title"><span class="metric-icon green">＋</span><span>Receitas previstas</span></div>
+          <strong class="positive">{{ money(d.expectedIncome) }}</strong>
+          <span class="summary-caption">{{ money(d.realizedIncome) }} já realizadas</span>
+        </article>
+        <article class="summary-card">
+          <div class="summary-title"><span class="metric-icon red">−</span><span>Despesas previstas</span></div>
+          <strong class="negative">{{ money(d.expectedExpenses) }}</strong>
+          <span class="summary-caption">{{ money(d.realizedExpenses) }} já realizadas</span>
+        </article>
+      </div>
+
+      <section class="content-section" *ngIf="dashboard as d">
+        <div class="section-heading">
+          <div><p class="eyebrow">CARTÕES</p><h2>Faturas do mês</h2></div>
+          <button class="text-button" type="button" (click)="switchTab('cards')">Ver cartões <span>→</span></button>
+        </div>
+        <div class="invoice-grid" *ngIf="d.invoices.length; else noInvoices">
+          <article class="invoice-card" *ngFor="let invoice of d.invoices">
+            <div class="invoice-topline">
+              <span class="credit-card-icon" aria-hidden="true">▣</span>
+              <span class="status-pill" [class.status-paid]="invoice.outstanding <= 0">{{ invoice.outstanding <= 0 ? 'Paga' : invoiceStatus(invoice.status) }}</span>
+            </div>
+            <h3>{{ cardName(invoice.cardId) }}</h3>
+            <p class="invoice-due">Vencimento em {{ dateLabel(invoice.dueDate) }}</p>
+            <strong class="invoice-amount">{{ money(invoice.total) }}</strong>
+            <div class="invoice-progress"><span [style.width.%]="invoice.total ? progressPercent(invoice.paid, invoice.total) : 0"></span></div>
+            <div class="invoice-meta"><span>Pago {{ money(invoice.paid) }}</span><span>Em aberto {{ money(invoice.outstanding) }}</span></div>
+            <div class="invoice-actions">
+              <button class="outline-button" type="button" (click)="openInvoice(invoice)">Detalhes</button>
+              <button class="primary-button compact" type="button" *ngIf="invoice.outstanding > 0" (click)="openPayment(invoice)">Pagar fatura</button>
+              <button class="outline-button" type="button" *ngIf="invoice.outstanding > 0 && !invoice.outgoingCarryId" (click)="openCarry(invoice)">Transferir saldo</button>
+              <button class="danger-button" type="button" *ngIf="invoice.outgoingCarryId" (click)="undoCarry(invoice)">Reverter transferência</button>
+            </div>
+          </article>
+        </div>
+        <ng-template #noInvoices><div class="empty-card"><span class="empty-icon">▣</span><strong>Nenhuma fatura neste mês</strong><p>Quando houver compras no cartão, elas aparecerão aqui.</p></div></ng-template>
+      </section>
+
+      <section class="content-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">MOVIMENTAÇÕES</p><h2>Lançamentos do mês</h2></div>
+          <button class="text-button" type="button" (click)="switchTab('search')">Consultar lançamentos <span>→</span></button>
+        </div>
+        <div class="table-card">
+          <div class="table-scroll" *ngIf="dashboard?.entries?.length || monthlyCardInvoices.length; else noMonthEntries">
+            <table>
+              <thead><tr><th>Data</th><th>Lançamento</th><th>Categoria</th><th>Valor</th><th>Status</th><th class="actions-column">Ações</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let summary of monthlyCardInvoices">
+                  <td class="date-cell">{{ dateLabel(summary.invoice?.dueDate || cardDueDate(summary.card)) }}</td>
+                  <td><span class="entry-name">Cartão {{ summary.card.description }}</span><span class="table-note">Fatura de {{ monthTitle }}</span></td>
+                  <td>Fatura do cartão</td>
+                  <td class="amount-cell" [class.negative]="(summary.invoice?.total || 0) > 0" [class.positive]="(summary.invoice?.total || 0) < 0">{{ cardInvoiceAmount(summary.invoice) }}</td>
+                  <td><span class="status-pill" [class.status-paid]="summary.invoice && summary.invoice.outstanding <= 0" [class.status-pending]="summary.invoice && summary.invoice.outstanding > 0" [class.status-neutral]="!summary.invoice">{{ summary.invoice ? invoiceStatus(summary.invoice.status) : 'Sem lançamentos' }}</span></td>
+                  <td class="row-actions invoice-row-actions">
+                    <button class="outline-button compact-button" type="button" *ngIf="summary.invoice && summary.invoice.outstanding > 0" (click)="openPayment(summary.invoice)">Pagar</button>
+                    <button class="outline-button compact-button" type="button" *ngIf="summary.invoice" (click)="openInvoice(summary.invoice)">Fatura</button>
+                  </td>
+                </tr>
+                <tr *ngFor="let entry of dashboard?.entries">
+                  <td class="date-cell">{{ dateLabel(entry.date) }}</td>
+                  <td><span class="entry-name">{{ entry.description }}{{ repetitionLabel(entry) }}</span><span class="table-note">{{ entry.cardId ? cardName(entry.cardId) : accountName(entry.accountId) }}</span></td>
+                  <td><span class="category-label"><i [style.backgroundColor]="categoryColor(entry.categoryId)"></i>{{ categoryName(entry.categoryId) }}</span></td>
+                  <td class="amount-cell" [class.negative]="entry.kind === 'DESPESA'" [class.positive]="entry.kind === 'RECEITA'">{{ entryAmount(entry) }}</td>
+                  <td><span class="status-pill" [class.status-paid]="entry.paid || entry.cardId" [class.status-pending]="!entry.paid && !entry.cardId">{{ entry.cardId ? 'Na fatura' : entry.paid ? 'Pago' : 'Pendente' }}</span></td>
+                  <td class="row-actions">
+                    <button class="row-icon settle-icon" type="button" title="Marcar como pago" aria-label="Marcar como pago" *ngIf="!entry.cardId && !entry.paid" (click)="openSettlement(entry)">👍</button>
+                    <span class="row-icon settle-icon settled-indicator" role="img" aria-label="Lançamento pago" title="Lançamento pago" *ngIf="!entry.cardId && entry.paid">👍</span>
+                    <button class="row-icon" type="button" title="Editar" *ngIf="!entry.transferId" (click)="openEntry(entry)">✎</button>
+                    <button class="row-icon" type="button" title="Ações da transferência" *ngIf="entry.transferId" (click)="openTransferActions(entry)">↔</button>
+                    <button class="row-icon" type="button" title="Comprovantes" *ngIf="!entry.transferId" (click)="showAttachments(entry)">⌕</button>
+                    <button class="row-icon" type="button" title="Mover para outra fatura" *ngIf="entry.cardId" (click)="openMoveEntry(entry)">⇄</button>
+                    <button class="row-icon danger-ink" type="button" title="Excluir" *ngIf="!entry.transferId" (click)="openDeleteEntry(entry)">×</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ng-template #noMonthEntries><div class="empty-card compact-empty"><span class="empty-icon">↗</span><strong>Sem lançamentos neste mês</strong><p>Use “Novo lançamento” para registrar sua primeira movimentação.</p></div></ng-template>
+        </div>
+      </section>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'ledger'">
+      <div class="page-heading">
+        <div><p class="eyebrow">ORGANIZE SEU DIA A DIA</p><h1>Contas e categorias</h1><p class="page-subtitle">Acompanhe seus saldos e personalize a classificação.</p></div>
+      </div>
+      <div class="split-layout">
+        <section class="content-section">
+          <div class="section-heading"><div><p class="eyebrow">SALDOS</p><h2>Contas financeiras</h2></div><button class="primary-button compact" type="button" (click)="openAccount()"><span class="plus-mark">＋</span> Nova conta</button></div>
+          <div class="stack-list" *ngIf="accounts.length; else noAccounts">
+            <article class="ledger-card" *ngFor="let account of accounts" [class.is-archived]="account.archived">
+              <div class="ledger-card-main"><span class="ledger-icon">▤</span><div><h3>{{ account.name }} <span class="archived-label" *ngIf="account.archived">Arquivada</span></h3><p>{{ accountType(account.type) }} <span *ngIf="!account.includeInTotal">· Fora do saldo geral</span></p></div></div>
+              <strong class="ledger-balance" [class.negative]="account.balance < 0">{{ money(account.balance) }}</strong>
+              <div class="ledger-actions"><button class="outline-button" type="button" (click)="openAdjustment(account)">Ajustar saldo</button><button class="row-icon" type="button" title="Editar conta" (click)="openAccount(account)">✎</button></div>
+            </article>
+          </div>
+          <ng-template #noAccounts><div class="empty-card"><strong>Nenhuma conta cadastrada</strong><p>Adicione suas contas correntes, poupanças e carteiras.</p></div></ng-template>
+        </section>
+
+        <section class="content-section">
+          <div class="section-heading"><div><p class="eyebrow">CLASSIFICAÇÃO</p><h2>Categorias</h2></div><button class="primary-button compact" type="button" (click)="openCategory()"><span class="plus-mark">＋</span> Nova categoria</button></div>
+          <div class="stack-list" *ngIf="categories.length; else noCategories">
+            <article class="ledger-card category-card" *ngFor="let category of categories" [class.is-archived]="category.archived">
+              <div class="ledger-card-main"><span class="category-swatch" [style.backgroundColor]="category.color"></span><div><h3>{{ category.name }} <span class="archived-label" *ngIf="category.archived">Arquivada</span></h3><p>{{ category.parentId ? 'Subcategoria de ' + categoryName(category.parentId) : 'Categoria principal' }}</p></div></div>
+              <div class="ledger-actions"><button class="row-icon" type="button" title="Editar categoria" (click)="openCategory(category)">✎</button><button class="row-icon danger-ink" type="button" title="Excluir categoria" (click)="openCategoryDelete(category)">×</button></div>
+            </article>
+          </div>
+          <ng-template #noCategories><div class="empty-card"><strong>Nenhuma categoria cadastrada</strong><p>Crie categorias para acompanhar melhor suas despesas.</p></div></ng-template>
+        </section>
+      </div>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'search'">
+      <div class="page-heading"><div><p class="eyebrow">ENCONTRE UMA MOVIMENTAÇÃO</p><h1>Lançamentos</h1><p class="page-subtitle">Filtre, edite e organize suas movimentações.</p></div><button class="primary-button" type="button" (click)="openEntry()"><span class="plus-mark">＋</span> Novo lançamento</button></div>
+      <form class="filter-card filter-grid" (ngSubmit)="submitSearch()">
+        <label>De<input type="date" name="searchFrom" [(ngModel)]="searchFilters.from" required></label>
+        <label>Até<input type="date" name="searchTo" [(ngModel)]="searchFilters.to" required></label>
+        <label class="filter-wide">Descrição<input type="search" name="searchQuery" [(ngModel)]="searchFilters.query" placeholder="O que você procura?"></label>
+        <label>Natureza<select name="searchKind" [(ngModel)]="searchFilters.kind"><option value="">Todas</option><option value="RECEITA">Receita</option><option value="DESPESA">Despesa</option></select></label>
+        <label>Situação<select name="searchPaid" [(ngModel)]="searchFilters.paid"><option value="">Todas</option><option value="true">Liquidado</option><option value="false">Pendente</option></select></label>
+        <label>Conta<select name="searchAccount" [(ngModel)]="searchFilters.accountId"><option value="">Todas</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+        <label>Cartão<select name="searchCard" [(ngModel)]="searchFilters.cardId"><option value="">Todos</option><option *ngFor="let card of activeCards" [value]="card.id">{{ card.description }}</option></select></label>
+        <label>Categoria<select name="searchCategory" [(ngModel)]="searchFilters.categoryId"><option value="">Todas</option><option *ngFor="let category of activeCategories" [value]="category.id">{{ category.name }}</option></select></label>
+        <div class="filter-submit"><button class="primary-button" type="submit" [disabled]="busy">Consultar <span>→</span></button></div>
+      </form>
+      <div class="bulk-actions" *ngIf="searchPage">
+        <span>{{ searchPage.total }} {{ searchPage.total === 1 ? 'lançamento encontrado' : 'lançamentos encontrados' }}</span>
+        <div><button class="outline-button" type="button" (click)="bulkEntries(false)" [disabled]="!selectedIds.length">Liquidar selecionados</button><button class="danger-outline-button" type="button" (click)="bulkEntries(true)" [disabled]="!selectedIds.length">Excluir selecionados</button></div>
+      </div>
+      <div class="table-card">
+        <div class="table-scroll" *ngIf="searchPage?.items?.length; else noSearchResults">
+          <table>
+            <thead><tr><th>Marcar</th><th>Data</th><th>Lançamento</th><th>Conta / cartão</th><th>Categoria</th><th>Valor</th><th>Ações</th></tr></thead>
+            <tbody><tr *ngFor="let entry of searchPage?.items">
+              <td><input type="checkbox" [checked]="selectedIds.includes(entry.id)" [disabled]="!!entry.transferId" (change)="toggleSelected(entry.id, $event)" [attr.aria-label]="'Selecionar ' + entry.description"></td>
+              <td>{{ dateLabel(entry.date) }}</td>
+              <td><span class="entry-name">{{ entry.description }}{{ repetitionLabel(entry) }}</span><span class="table-note">{{ entry.paid ? 'Liquidado' : 'Pendente' }}</span></td>
+              <td>{{ entry.cardId ? cardName(entry.cardId) : accountName(entry.accountId) }}</td>
+              <td><span class="category-label"><i [style.backgroundColor]="categoryColor(entry.categoryId)"></i>{{ categoryName(entry.categoryId) }}</span></td>
+              <td class="amount-cell" [class.negative]="entry.kind === 'DESPESA'" [class.positive]="entry.kind === 'RECEITA'">{{ entryAmount(entry) }}</td>
+              <td class="row-actions">
+                <button class="row-icon settle-icon" type="button" title="Marcar como pago" aria-label="Marcar como pago" *ngIf="!entry.cardId && !entry.paid" (click)="openSettlement(entry)">👍</button>
+                <span class="row-icon settle-icon settled-indicator" role="img" aria-label="Lançamento pago" title="Lançamento pago" *ngIf="!entry.cardId && entry.paid">👍</span>
+                <button class="row-icon" type="button" title="Editar" *ngIf="!entry.transferId" (click)="openEntry(entry)">✎</button><button class="row-icon" type="button" title="Ações da transferência" *ngIf="entry.transferId" (click)="openTransferActions(entry)">↔</button>
+                <button class="row-icon" type="button" title="Duplicar" *ngIf="!entry.transferId" (click)="duplicateEntry(entry)">⧉</button>
+                <button class="row-icon" type="button" title="Comprovantes" *ngIf="!entry.transferId" (click)="showAttachments(entry)">⌕</button>
+              </td>
+            </tr></tbody>
+          </table>
+        </div>
+        <ng-template #noSearchResults><div class="empty-card"><span class="empty-icon">⌕</span><strong>Nenhum lançamento encontrado</strong><p>Ajuste os filtros e tente novamente.</p></div></ng-template>
+      </div>
+      <div class="pagination" *ngIf="searchPage"><button class="outline-button" type="button" (click)="changeSearchPage(-1)" [disabled]="searchPageIndex === 0">← Anterior</button><span>Página {{ searchPageIndex + 1 }} de {{ searchTotalPages }}</span><button class="outline-button" type="button" (click)="changeSearchPage(1)" [disabled]="(searchPageIndex + 1) * 50 >= searchPage.total">Próxima →</button></div>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'cards'">
+      <div class="page-heading"><div><p class="eyebrow">CARTÕES DE CRÉDITO</p><h1>Cartões</h1><p class="page-subtitle">Gerencie limites, vencimentos e faturas.</p></div><button class="primary-button" type="button" (click)="openCard()"><span class="plus-mark">＋</span> Novo cartão</button></div>
+      <div class="cards-grid" *ngIf="cards.length; else noCards">
+        <article class="bank-card" *ngFor="let card of cards" [class.is-archived]="card.archived">
+          <div class="bank-card-head"><span class="bank-card-mark">SN</span><span class="archived-label" *ngIf="card.archived">Arquivado</span><span class="card-chip" aria-hidden="true">▦</span></div>
+          <h2>{{ card.description }}</h2><p class="card-muted">Limite disponível</p><strong class="available-limit">{{ money(card.availableLimit) }}</strong>
+          <div class="limit-line"><span [style.width.%]="card.creditLimit ? progressPercent(card.creditLimit - card.availableLimit, card.creditLimit) : 0"></span></div>
+          <div class="bank-card-details"><span>Limite total <strong>{{ money(card.creditLimit) }}</strong></span><span>Fecha dia <strong>{{ card.closingDay }}</strong></span><span>Vence dia <strong>{{ card.dueDay }}</strong></span></div>
+          <p class="card-payment-account">Conta de pagamento: {{ accountName(card.paymentAccountId) }}</p>
+          <div class="bank-card-actions"><button class="card-action" type="button" (click)="openCard(card)">Editar cartão</button><button class="card-action" type="button" (click)="switchTab('home')">Ver faturas</button><button class="card-action danger-ink" type="button" (click)="deleteCard(card)">Excluir</button></div>
+        </article>
+      </div>
+      <ng-template #noCards><div class="empty-card"><span class="empty-icon">▣</span><strong>Nenhum cartão cadastrado</strong><p>Adicione um cartão para acompanhar as compras e faturas.</p><button class="primary-button compact" type="button" (click)="openCard()">Adicionar cartão</button></div></ng-template>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'reports'">
+      <div class="page-heading"><div><p class="eyebrow">ACOMPANHE SEUS HÁBITOS</p><h1>Relatórios</h1><p class="page-subtitle">Veja para onde vai seu dinheiro e como seus saldos evoluem.</p></div></div>
+      <form class="filter-card filter-grid report-filters" (ngSubmit)="generateReport()">
+        <label>De<input type="date" name="reportFrom" [(ngModel)]="reportFilters.from" required></label>
+        <label>Até<input type="date" name="reportTo" [(ngModel)]="reportFilters.to" required></label>
+        <label>Agrupar por<select name="reportGrouping" [(ngModel)]="reportFilters.grouping"><option value="MES">Mês</option><option value="DIA">Dia</option><option value="SEMANA">Semana</option><option value="ANO">Ano</option></select></label>
+        <label>Data do cartão<select name="invoiceDate" [(ngModel)]="reportFilters.invoiceDate"><option value="false">Data da compra</option><option value="true">Data da fatura</option></select></label>
+        <label>Categoria<select name="reportCategory" [(ngModel)]="reportFilters.categoryId"><option value="">Todas</option><option *ngFor="let category of activeCategories" [value]="category.id">{{ category.name }}</option></select></label>
+        <label>Conta<select name="reportAccount" [(ngModel)]="reportFilters.accountId"><option value="">Todas</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+        <label>Cartão<select name="reportCard" [(ngModel)]="reportFilters.cardId"><option value="">Todos</option><option *ngFor="let card of activeCards" [value]="card.id">{{ card.description }}</option></select></label>
+        <label>Situação<select name="reportPaid" [(ngModel)]="reportFilters.paid"><option value="">Todas</option><option value="true">Liquidado</option><option value="false">Pendente</option></select></label>
+        <div class="filter-submit"><button class="primary-button" type="submit" [disabled]="busy">Gerar relatório <span>→</span></button></div>
+      </form>
+      <div class="report-layout" *ngIf="hasReport">
+        <section class="content-section report-panel"><div class="section-heading"><div><p class="eyebrow">GASTOS</p><h2>Receitas e despesas por categoria</h2></div></div>
+          <div class="report-bars" *ngIf="reportRows.length; else noReportRows"><div class="report-row" *ngFor="let row of reportRows">
+            <div class="report-label"><span><i [style.backgroundColor]="row.color || '#43a047'"></i>{{ row.category }}</span><small>{{ row.period }}</small></div>
+            <div class="bar-track"><span [style.width.%]="progressPercent(row.expenses, maxReportExpense)" [style.backgroundColor]="row.color || '#43a047'"></span></div>
+            <div class="report-values"><strong class="negative">{{ money(row.expenses) }}</strong><span class="positive">Receitas {{ money(row.income) }}</span></div>
+          </div></div>
+          <ng-template #noReportRows><div class="empty-card"><strong>Sem dados para este período</strong><p>Experimente ampliar o intervalo.</p></div></ng-template>
+        </section>
+        <section class="content-section report-panel"><div class="section-heading"><div><p class="eyebrow">EVOLUÇÃO</p><h2>Saldo por período</h2></div></div>
+          <div class="balance-list" *ngIf="balancePoints.length; else noBalancePoints"><div class="balance-row" *ngFor="let point of balancePoints"><span>{{ point.period }}</span><span class="positive">+ {{ money(point.income) }}</span><span class="negative">− {{ money(point.expenses) }}</span><strong [class.negative]="point.balance < 0">{{ money(point.balance) }}</strong></div></div>
+          <ng-template #noBalancePoints><div class="empty-card"><strong>Sem saldos para exibir</strong></div></ng-template>
+        </section>
+      </div>
+      <section class="content-section invoice-year-section">
+        <div class="section-heading"><div><p class="eyebrow">CARTÕES</p><h2>Faturas do ano</h2></div><button class="outline-button" type="button" (click)="loadInvoiceList()">Consultar {{ month.slice(0, 4) }}</button></div>
+        <div class="table-card" *ngIf="invoiceList.length"><div class="table-scroll"><table><thead><tr><th>Cartão</th><th>Competência</th><th>Vencimento</th><th>Total</th><th>Pago</th><th>Em aberto</th><th>Status</th><th>Ações</th></tr></thead><tbody><tr *ngFor="let invoice of invoiceList"><td>{{ cardName(invoice.cardId) }}</td><td>{{ invoice.month }}</td><td>{{ dateLabel(invoice.dueDate) }}</td><td>{{ money(invoice.total) }}</td><td class="positive">{{ money(invoice.paid) }}</td><td [class.negative]="invoice.outstanding > 0">{{ money(invoice.outstanding) }}</td><td><span class="status-pill" [class.status-paid]="invoice.outstanding <= 0">{{ invoiceStatus(invoice.status) }}</span></td><td><button class="outline-button compact-button" type="button" (click)="openInvoice(invoice)">Detalhes</button></td></tr></tbody></table></div></div>
+        <p class="inline-hint" *ngIf="!invoiceList.length">Consulte para carregar as faturas do ano selecionado.</p>
+      </section>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'budgets'">
+      <div class="page-heading"><div><p class="eyebrow">PLANEJE COM TRANQUILIDADE</p><h1>Limites por categoria</h1><p class="page-subtitle">Defina quanto quer gastar em cada categoria no mês.</p></div><div class="heading-actions"><button class="outline-button" type="button" (click)="copyBudgets()">Copiar mês anterior</button><button class="primary-button" type="button" (click)="openBudget()"><span class="plus-mark">＋</span> Definir limite</button></div></div>
+      <section class="content-section budget-section">
+        <div class="budget-toolbar"><div><p class="eyebrow">COMPETÊNCIA</p><h2>{{ monthTitle }}</h2></div><label class="toggle-option"><input type="checkbox" name="showPending" [(ngModel)]="showPending"><span class="toggle-track"></span> Incluir pendentes na previsão</label></div>
+        <div class="budget-summary" *ngIf="budgetSummary as summary"><div class="budget-total"><span>Limites cadastrados</span><strong>{{ money(summary.rootLimits) }}</strong></div>
+          <article class="budget-row" *ngFor="let budget of summary.budgets">
+          <div class="budget-row-main"><span class="category-swatch" [style.backgroundColor]="categoryColor(budget.categoryId)"></span><div><h3>{{ categoryName(budget.categoryId) }}</h3><p>{{ money(budgetUsed(budget)) }} utilizados de {{ money(budget.limit) }}</p></div></div>
+            <div class="budget-progress"><span [class.over-budget]="budgetUsed(budget) > budget.limit" [style.width.%]="progressPercent(budgetUsed(budget), budget.limit)"></span></div>
+            <div class="budget-remaining" [class.negative]="budget.limit - budgetUsed(budget) < 0"><span>Restante</span><strong>{{ money(budget.limit - budgetUsed(budget)) }}</strong></div>
+            <div class="budget-row-actions"><button class="row-icon" type="button" title="Editar limite" (click)="openBudget(budget.categoryId)">✎</button><button class="row-icon danger-ink" type="button" title="Excluir limite" (click)="deleteBudget(budget.categoryId)">×</button></div>
+          </article>
+          <div class="empty-card" *ngIf="!summary.budgets.length"><strong>Nenhum limite definido para este mês</strong><p>Adicione limites para acompanhar seus gastos.</p><button class="primary-button compact" type="button" (click)="openBudget()">Definir primeiro limite</button></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="tab-page" *ngIf="activeTab === 'history'">
+      <div class="page-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h1>Histórico de alterações</h1><p class="page-subtitle">Consulte as operações feitas neste espaço financeiro.</p></div></div>
+      <div class="history-list" *ngIf="auditRows.length; else noHistory">
+        <article class="history-card" *ngFor="let item of auditRows"><span class="history-dot"></span><div class="history-main"><div class="history-heading"><strong>{{ item.action }}</strong><span>{{ item.actor }}</span><time>{{ item.time | date:'dd/MM/yyyy HH:mm' }}</time></div><p>{{ item.detail }}</p><details *ngIf="item.beforeState"><summary>Estado anterior</summary><pre>{{ item.beforeState }}</pre></details><details *ngIf="item.afterState"><summary>Estado atualizado</summary><pre>{{ item.afterState }}</pre></details></div></article>
+      </div>
+      <ng-template #noHistory><div class="empty-card"><span class="empty-icon">◷</span><strong>O histórico está vazio</strong><p>As alterações feitas aparecerão aqui.</p></div></ng-template>
+      <div class="pagination history-pagination"><button class="outline-button" type="button" (click)="loadMoreHistory()" [disabled]="!auditCanLoadMore || busy">Carregar mais registros</button></div>
+      <section class="danger-zone"><div><span class="danger-zone-icon">!</span><div><h2>Excluir movimentações</h2><p>Remove lançamentos e movimentações deste espaço financeiro.</p></div></div><button class="danger-outline-button" type="button" (click)="openClearMovements()">Excluir movimentações</button></section>
+    </section>
+  </main>
+
+  <footer class="app-footer"><span>SNFin</span><span>Controle financeiro pessoal</span></footer>
+</div>
+
+<div class="modal-backdrop" *ngIf="modalKind" (click)="closeModal()" (keydown.escape)="closeModal()">
+  <section class="modal-panel" role="dialog" aria-modal="true" [attr.aria-label]="modalTitle" (click)="$event.stopPropagation()">
+    <div class="modal-heading"><div><p class="eyebrow">SNFIN</p><h2>{{ modalTitle }}</h2></div><button class="close-modal" type="button" aria-label="Fechar" (click)="closeModal()">×</button></div>
+    <div class="modal-error" *ngIf="error" role="alert">{{ error }}</div>
+    <form (ngSubmit)="saveModal()">
+      <div [ngSwitch]="modalKind">
+        <div class="modal-grid" *ngSwitchCase="'entry'">
+          <label class="modal-wide">Descrição<input name="description" [(ngModel)]="form.description" required maxlength="120" placeholder="Ex.: Mercado"></label>
+          <label>{{ currentEntry ? 'Valor da ocorrência' : 'Valor' }}<input name="amount" type="number" [(ngModel)]="form.amount" required min="0.01" step="0.01" placeholder="0,00"></label>
+          <label>Data<input name="date" type="date" [(ngModel)]="form.date" required></label>
+          <label>Natureza<select name="kind" [(ngModel)]="form.kind"><option value="DESPESA">Despesa</option><option value="RECEITA">Receita ou crédito</option></select></label>
+          <label>Categoria<select name="categoryId" [(ngModel)]="form.categoryId"><option value="">Sem categoria</option><option *ngFor="let category of activeCategories" [value]="category.id">{{ category.name }}</option></select></label>
+          <label *ngIf="!currentEntry?.cardId">Conta<select name="accountId" [(ngModel)]="form.accountId" (ngModelChange)="selectEntryAccount($event)"><option value="">Selecione uma conta</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+          <label *ngIf="!currentEntry">Cartão<select name="cardId" [(ngModel)]="form.cardId" (ngModelChange)="selectEntryCard($event)"><option value="">Sem cartão</option><option *ngFor="let card of activeCards" [value]="card.id">{{ card.description }}</option></select></label>
+          <ng-container *ngIf="!currentEntry">
+            <label>Repetição<select name="repetition" [(ngModel)]="form.repetition"><option value="UNICO">Único</option><option value="FIXO">Fixo recorrente</option><option value="PARCELADO">Parcelado</option></select></label>
+            <label *ngIf="form.repetition === 'PARCELADO'">Quantidade de parcelas<input name="count" type="number" [(ngModel)]="form.count" min="2" max="360"></label>
+            <label *ngIf="form.repetition === 'FIXO'">Periodicidade<select name="frequency" [(ngModel)]="form.frequency"><option value="DIARIO">Diária</option><option value="SEMANAL">Semanal</option><option value="MENSAL">Mensal</option><option value="ANUAL">Anual</option></select></label>
+          </ng-container>
+          <label class="modal-wide">Observações<textarea name="notes" [(ngModel)]="form.notes" rows="3" maxlength="2000" placeholder="Detalhes opcionais"></textarea></label>
+          <label class="check-field modal-wide" *ngIf="!currentEntry?.cardId"><input name="paid" type="checkbox" [(ngModel)]="form.paid"> Liquidado</label>
+          <label *ngIf="!currentEntry?.cardId">Data de liquidação<input name="settledOn" type="date" [(ngModel)]="form.settledOn"></label>
+          <label *ngIf="currentEntry && currentEntry.repetition !== 'UNICO'">Aplicar alteração<select name="scope" [(ngModel)]="form.scope"><option value="ATUAL">Somente este</option><option value="FUTUROS">Este e próximos</option><option value="TODOS">Série inteira</option></select></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'card'">
+          <label class="modal-wide">Nome do cartão<input name="description" [(ngModel)]="form.description" required maxlength="70" placeholder="Ex.: Cartão principal"></label>
+          <label>Limite de crédito<input name="creditLimit" type="number" [(ngModel)]="form.creditLimit" required min="0" step="0.01"></label>
+          <label>Dia de fechamento<input name="closingDay" type="number" [(ngModel)]="form.closingDay" required min="1" max="31"></label>
+          <label>Dia de vencimento<input name="dueDay" type="number" [(ngModel)]="form.dueDay" required min="1" max="31"></label>
+          <label>Conta para pagamento<select name="paymentAccountId" [(ngModel)]="form.paymentAccountId"><option value="">Não definida</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+          <label class="check-field modal-wide"><input name="archived" type="checkbox" [(ngModel)]="form.archived"> Cartão arquivado</label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'account'">
+          <label class="modal-wide">Nome da conta<input name="name" [(ngModel)]="form.name" required maxlength="80" placeholder="Ex.: Conta corrente"></label>
+          <label>Tipo<select name="type" [(ngModel)]="form.type"><option value="CHECKING">Conta corrente</option><option value="SAVINGS">Poupança</option><option value="OTHER">Outra</option><option value="CREDIT_CARD">Cartão de crédito</option></select></label>
+          <label>Saldo inicial<input name="initialBalance" type="number" [(ngModel)]="form.initialBalance" required step="0.01"></label>
+          <label class="check-field"><input name="includeInTotal" type="checkbox" [(ngModel)]="form.includeInTotal"> Incluir no saldo geral</label>
+          <label class="check-field"><input name="archived" type="checkbox" [(ngModel)]="form.archived"> Conta arquivada</label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'adjust'">
+          <p class="modal-wide modal-description">Informe o saldo correto da conta. O ajuste será registrado como uma movimentação.</p>
+          <label>Saldo atual desejado<input name="balance" type="number" [(ngModel)]="form.balance" required step="0.01"></label>
+          <label>Data do ajuste<input name="date" type="date" [(ngModel)]="form.date" required></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'category'">
+          <label>Nome<input name="name" [(ngModel)]="form.name" required maxlength="80" placeholder="Ex.: Alimentação"></label>
+          <label>Cor<input name="color" type="color" [(ngModel)]="form.color" required></label>
+          <label class="modal-wide">Categoria principal<select name="parentId" [(ngModel)]="form.parentId"><option value="">Categoria principal</option><option *ngFor="let parent of parentCategories(currentCategory || undefined)" [value]="parent.id">{{ parent.name }}</option></select></label>
+          <label class="check-field modal-wide"><input name="archived" type="checkbox" [(ngModel)]="form.archived"> Categoria arquivada</label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'categoryDelete'">
+          <p class="modal-wide modal-description">Os lançamentos desta categoria serão movidos para a categoria escolhida.</p>
+          <label class="modal-wide">Substituir por<select name="replacementId" [(ngModel)]="form.replacementId" required><option value="">Selecione uma categoria</option><option *ngFor="let category of parentCategories(currentCategory || undefined)" [value]="category.id">{{ category.name }}</option></select></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'transfer'">
+          <label>Conta de origem<select name="fromAccountId" [(ngModel)]="form.fromAccountId" required><option value="">Selecione</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+          <label>Conta de destino<select name="toAccountId" [(ngModel)]="form.toAccountId" required><option value="">Selecione</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+          <label class="modal-wide">Descrição<input name="description" [(ngModel)]="form.description" required maxlength="120"></label>
+          <label>Valor<input name="amount" type="number" [(ngModel)]="form.amount" required min="0.01" step="0.01"></label>
+          <label>Data<input name="date" type="date" [(ngModel)]="form.date" required></label>
+          <label>Repetição<select name="repetition" [(ngModel)]="form.repetition"><option value="UNICO">Única</option><option value="FIXO">Fixa</option><option value="PARCELADO">Parcelada</option></select></label>
+          <label *ngIf="form.repetition === 'PARCELADO'">Parcelas<input name="count" type="number" [(ngModel)]="form.count" min="2" max="360"></label>
+          <label *ngIf="form.repetition === 'FIXO'">Periodicidade<select name="frequency" [(ngModel)]="form.frequency"><option value="DIARIO">Diária</option><option value="SEMANAL">Semanal</option><option value="MENSAL">Mensal</option><option value="ANUAL">Anual</option></select></label>
+          <label class="check-field modal-wide"><input name="paid" type="checkbox" [(ngModel)]="form.paid"> Liquidada</label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'transferAction'">
+          <p class="modal-wide modal-description">{{ currentEntry?.description }} · {{ money(currentEntry?.amount) }} · {{ currentEntry?.paid ? 'Liquidada' : 'Pendente' }}</p>
+          <label>Operação<select name="operation" [(ngModel)]="form.operation"><option value="settle">{{ currentEntry?.paid ? 'Reverter liquidação' : 'Liquidar' }}</option><option value="delete">Excluir transferência</option></select></label>
+          <label *ngIf="form.operation === 'settle'">Data da liquidação<input name="date" type="date" [(ngModel)]="form.date" required></label>
+          <label *ngIf="form.operation === 'delete'">Escopo<select name="scope" [(ngModel)]="form.scope"><option value="ATUAL">Somente esta</option><option value="FUTUROS">Esta e próximas</option><option value="TODOS">Série inteira</option></select></label>
+        </div>
+
+        <div class="settlement-controls" *ngSwitchCase="'settleEntry'">
+          <p class="modal-description">{{ currentEntry?.description }} · {{ money(currentEntry?.amount) }}</p>
+          <button class="primary-button settlement-action" type="button" (click)="confirmSettlementToday()" [disabled]="busy">Hoje</button>
+          <label class="settlement-date-label">Outra data<input name="settledOn" type="date" [(ngModel)]="form.settledOn" required></label>
+          <button class="primary-button settlement-action" type="button" (click)="confirmSettlementDate()" [disabled]="busy || !form.settledOn">Confirmar</button>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'deleteEntry'">
+          <p class="modal-wide modal-description">Excluir “{{ currentEntry?.description }}”?</p>
+          <label>Escopo<select name="scope" [(ngModel)]="form.scope"><option value="ATUAL">Somente este</option><option value="FUTUROS">Este e próximos</option><option value="TODOS">Série inteira</option></select></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'moveEntry'">
+          <p class="modal-wide modal-description">{{ currentEntry?.description }} · {{ money(currentEntry?.amount) }}</p>
+          <label>Fatura de destino<select name="offset" [(ngModel)]="form.offset"><option [ngValue]="-1">Fatura anterior</option><option [ngValue]="1">Próxima fatura</option></select></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'payment'">
+          <p class="modal-wide modal-description">{{ cardName(currentInvoice?.cardId) }} · {{ currentInvoice?.month }} · Em aberto {{ money(currentInvoice?.outstanding) }}</p>
+          <label>Valor do pagamento<input name="amount" type="number" [(ngModel)]="form.amount" required min="0.01" step="0.01"></label>
+          <label>Data do pagamento<input name="date" type="date" [(ngModel)]="form.date" required></label>
+          <label class="modal-wide">Conta de origem<select name="accountId" [(ngModel)]="form.accountId"><option value="">Sem conta</option><option *ngFor="let account of activeAccounts" [value]="account.id">{{ account.name }}</option></select></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'carry'">
+          <p class="modal-wide modal-description">Saldo em aberto: {{ money(currentInvoice?.outstanding) }}. O valor transferido será adicionado à próxima fatura.</p>
+          <label>Juros adicionais<input name="interest" type="number" [(ngModel)]="form.interest" required min="0" step="0.01"></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'budget'">
+          <label class="modal-wide">Categoria<select name="categoryId" [(ngModel)]="form.categoryId" required><option value="">Selecione uma categoria</option><option *ngFor="let category of activeCategories" [value]="category.id">{{ category.name }}</option></select></label>
+          <label>Limite para {{ monthTitle }}<input name="amount" type="number" [(ngModel)]="form.amount" required min="0.01" step="0.01"></label>
+        </div>
+
+        <div class="modal-grid" *ngSwitchCase="'clearMovements'">
+          <p class="modal-wide modal-description">Esta ação remove todas as movimentações. Digite <strong>EXCLUIR MOVIMENTAÇÕES</strong> para confirmar.</p>
+          <label class="modal-wide">Confirmação<input name="confirmation" [(ngModel)]="form.confirmation" required autocomplete="off"></label>
+        </div>
+
+        <div class="invoice-detail" *ngSwitchCase="'invoiceDetails'">
+          <div class="invoice-detail-summary"><div><span>Total</span><strong>{{ money(currentInvoice?.total) }}</strong></div><div><span>Pago</span><strong class="positive">{{ money(currentInvoice?.paid) }}</strong></div><div><span>Em aberto</span><strong class="negative">{{ money(currentInvoice?.outstanding) }}</strong></div></div>
+          <p class="modal-description">Vencimento em {{ dateLabel(currentInvoice?.dueDate) }} · {{ invoiceStatus(currentInvoice?.status || '') }}</p>
+          <h3>Compras e créditos</h3>
+          <div class="invoice-detail-list"><div class="detail-line" *ngFor="let entry of currentInvoice?.entries"><div><strong>{{ entry.description }}</strong><span>{{ dateLabel(entry.date) }} · {{ categoryName(entry.categoryId) }} <em *ngIf="entry.hiddenFromInvoice">Oculto da fatura</em></span></div><strong>{{ money(entry.amount) }}</strong><button class="outline-button compact-button" *ngIf="entry.externalReference" type="button" (click)="moveInvoiceEntryVisibility(entry)">{{ entry.hiddenFromInvoice ? 'Mostrar' : 'Ocultar' }}</button></div><p *ngIf="!currentInvoice?.entries?.length" class="inline-hint">Sem compras nesta fatura.</p></div>
+          <h3>Pagamentos</h3>
+          <div class="invoice-detail-list"><div class="detail-line" *ngFor="let payment of currentInvoice?.payments"><div><strong>{{ dateLabel(payment.date) }}</strong><span>{{ accountName(payment.accountId) }}</span></div><strong class="positive">{{ money(payment.amount) }}</strong><button class="row-icon danger-ink" type="button" title="Excluir pagamento" (click)="deletePayment(payment.id)">×</button></div><p *ngIf="!currentInvoice?.payments?.length" class="inline-hint">Ainda não há pagamentos.</p></div>
+          <button class="primary-button modal-action" type="button" *ngIf="(currentInvoice?.outstanding || 0) > 0" (click)="payCurrentInvoice()">Registrar pagamento</button>
+        </div>
+
+        <div class="attachment-panel" *ngSwitchCase="'attachments'">
+          <div class="attachment-list" *ngIf="attachments.length; else noAttachments"><div class="attachment-row" *ngFor="let attachment of attachments"><span class="attachment-icon">▧</span><div><strong>{{ attachment.filename }}</strong><span>{{ attachment.size | number }} bytes</span></div><button class="row-icon" type="button" title="Baixar" (click)="downloadAttachment(attachment)">↓</button><button class="row-icon danger-ink" type="button" title="Excluir" (click)="removeAttachment(attachment)">×</button></div></div>
+          <ng-template #noAttachments><div class="empty-card compact-empty"><strong>Nenhum comprovante enviado</strong><p>Anexe recibos e documentos com até 5 MB.</p></div></ng-template>
+          <label class="file-picker">Adicionar comprovante<input type="file" (change)="selectFile($event)"></label>
+          <p class="selected-file" *ngIf="selectedFile">Arquivo selecionado: {{ selectedFile.name }}</p>
+          <button class="primary-button modal-action" type="button" (click)="uploadAttachment()" [disabled]="!selectedFile || busy">Enviar comprovante</button>
+        </div>
+      </div>
+      <footer class="modal-footer" *ngIf="modalKind !== 'invoiceDetails' && modalKind !== 'attachments' && modalKind !== 'settleEntry'">
+        <button class="outline-button" type="button" (click)="closeModal()">Cancelar</button>
+        <button class="primary-button" type="submit" [disabled]="busy">{{ modalKind === 'deleteEntry' || modalKind === 'categoryDelete' || (modalKind === 'transferAction' && form.operation === 'delete') || modalKind === 'clearMovements' ? 'Confirmar' : modalKind === 'moveEntry' ? 'Mover lançamento' : modalKind === 'payment' ? 'Registrar pagamento' : modalKind === 'carry' ? 'Transferir saldo' : 'Salvar' }}</button>
+      </footer>
+      <footer class="modal-footer" *ngIf="modalKind === 'invoiceDetails' || modalKind === 'attachments'"><button class="outline-button" type="button" (click)="closeModal()">Fechar</button></footer>
+    </form>
+  </section>
+</div>
