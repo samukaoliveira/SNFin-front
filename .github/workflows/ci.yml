@@ -35,9 +35,13 @@ jobs:
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          args: >-
+            -Dsonar.projectKey=samukaoliveira_SNFin-front_AaKIz649udUFaR-b7CmB
+            -Dsonar.sources=src
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonar.samukaoliveira.com.br
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
       - name: Resolve Docker image tag
         id: image
