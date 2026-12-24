@@ -92,12 +92,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .content-section { margin: 0 0 30px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 0 2px 13px; }
 .section-heading h2 { margin: 2px 0 0; color: #364238; font: 700 18px/1.35 system-ui, sans-serif; letter-spacing: -.025em; }
-.invoice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px; }
 .invoice-card { padding: 17px 18px 15px; border: 1px solid #e9eee9; border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); }
-.invoice-topline { display: flex; align-items: center; justify-content: space-between; }
-.credit-card-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--green-pale); color: var(--green-main); font-size: 19px; }
-.invoice-card h3 { margin: 12px 0 2px; color: #37443a; font: 700 15px/1.35 system-ui, sans-serif; }
-.invoice-due { margin: 0; color: var(--muted); font-size: 11px; }
+.entries-heading { flex-wrap: wrap; }
+.account-picker { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.account-picker select { margin: 0; max-width: min(300px, 48vw); }
+.invoice-topline { display: flex; gap: 10px; font-size: 13px; align-items: center; justify-content: space-between; }
 .invoice-amount { display: block; margin: 14px 0 9px; color: var(--text); font: 700 22px/1.2 system-ui, sans-serif; }
 .invoice-progress, .limit-line { height: 6px; overflow: hidden; border-radius: 99px; background: #edf0ed; }
 .invoice-progress span, .limit-line span { display: block; height: 100%; border-radius: inherit; background: var(--green-main); transition: width .2s; }
@@ -120,7 +119,7 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #f5faf5; }
 .date-cell { white-space: nowrap; }
 .entry-name { display: block; color: #3d4940; font-size: 11px; font-weight: 700; }
-.table-note { display: block; margin-top: 3px; color: #99a19b; font-size: 9px; }
+.table-note { display: block; margin-top: 3px; color: #69776d; font-size: 10px; }
 .category-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .category-label i { width: 8px; height: 8px; border-radius: 50%; }
 .amount-cell { color: var(--text); font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -304,12 +303,7 @@ label input[type=color] { padding: 4px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; border-top: 1px solid #edf0ed; padding-top: 14px; }
 .modal-footer button { min-height: 36px; font-size: 11px; }
 .modal-error { margin: -7px 0 14px; padding: 9px 10px; border-radius: 7px; background: var(--red-pale); color: #9f413b; font-size: 10px; }
-.invoice-detail-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.invoice-detail-summary > div { display: grid; gap: 5px; padding: 11px; border-radius: 8px; background: #f6f9f6; }
-.invoice-detail-summary span { color: #879187; font-size: 9px; }
-.invoice-detail-summary strong { color: #465147; font: 700 12px system-ui, sans-serif; }
-.invoice-detail > h3 { margin: 16px 0 7px; color: #4c584e; font: 700 11px system-ui, sans-serif; }
-.invoice-detail-list { border: 1px solid #edf0ed; border-radius: 8px; padding: 0 10px; }
+.invoice-detail-list { background: var(--paper); border: 1px solid #edf0ed; border-radius: 8px; padding: 0 10px; }
 .detail-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 43px; border-bottom: 1px solid #f0f2f0; }
 .detail-line:last-child { border-bottom: 0; }
 .detail-line > div { min-width: 0; }
@@ -374,7 +368,6 @@ label input[type=color] { padding: 4px; }
   .section-heading { align-items: flex-end; }
   .section-heading h2 { font-size: 16px; }
   .section-heading .text-button { font-size: 9px; white-space: nowrap; }
-  .invoice-grid { grid-template-columns: 1fr; }
   .invoice-card { padding: 15px; }
   th { padding: 10px; font-size: 9px; }
   td { padding: 10px; font-size: 10px; }
@@ -411,8 +404,5 @@ label input[type=color] { padding: 4px; }
   .modal-panel { max-height: 92vh; padding: 17px; border-radius: 15px; }
   .modal-grid { grid-template-columns: 1fr; gap: 10px; }
   .modal-grid .modal-wide { grid-column: auto; }
-  .invoice-detail-summary { gap: 5px; }
-  .invoice-detail-summary > div { padding: 8px; }
-  .invoice-detail-summary strong { font-size: 10px; }
   .detail-line { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; }
 }

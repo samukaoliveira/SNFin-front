@@ -14,9 +14,8 @@ import { AuthService } from './auth.service';
 })
 export class AppComponent implements OnInit {
   readonly tabs = [
-    { id: 'home', label: 'Visão mensal', icon: '⌂' },
+    { id: 'home', label: 'Lançamentos', icon: '⌂' },
     { id: 'ledger', label: 'Contas e categorias', icon: '▤' },
-    { id: 'search', label: 'Lançamentos', icon: '↗' },
     { id: 'cards', label: 'Cartões', icon: '▣' },
     { id: 'reports', label: 'Relatórios', icon: '▥' },
     { id: 'budgets', label: 'Limites', icon: '◎' },
@@ -35,6 +34,9 @@ export class AppComponent implements OnInit {
   accounts: Account[] = [];
   categories: Category[] = [];
 
+  selectedAccountId: number | null | undefined;
+  invoiceCardId: number | null = null;
+  showFilters = false;
   searchFilters = this.newSearchFilters();
   searchPage: EntryPage | null = null;
   searchPageIndex = 0;
@@ -126,8 +128,33 @@ export class AppComponent implements OnInit {
     }));
   }
 
-  get monthlyEntries(): Entry[] {
-    return this.dashboard?.entries.filter(entry => !entry.cardId) || [];
+  get accountId(): number | null {
+    if (this.selectedAccountId !== undefined) return this.selectedAccountId;
+    return this.activeAccounts.find(account => account.type === 'CHECKING')?.id ?? null;
+  }
+
+  changeAccount(id: number | null): void {
+    this.selectedAccountId = id;
+    this.selectedIds = [];
+    if (this.searchPage) void this.submitSearch();
+  }
+
+  get visibleEntries(): Entry[] {
+    const accountId = this.accountId;
+    const entries = this.searchPage?.items ?? this.dashboard?.entries ?? [];
+    return entries.filter(entry => !entry.cardId && (!accountId || entry.accountId === accountId));
+  }
+
+  get selectedInvoice(): Invoice | undefined {
+    return this.dashboard?.invoices.find(invoice => invoice.cardId === this.invoiceCardId);
+  }
+
+  toggleFilters(): void {
+    this.showFilters = !this.showFilters;
+    this.searchFilters = this.newSearchFilters();
+    this.searchPage = null;
+    this.searchPageIndex = 0;
+    this.selectedIds = [];
   }
 
   cardDueDate(card: Card): string {
@@ -150,6 +177,10 @@ export class AppComponent implements OnInit {
   }
 
   async changeSpace(): Promise<void> {
+    if (this.activeTab === 'invoice') this.activeTab = 'home';
+    if (this.showFilters) this.toggleFilters();
+    this.selectedAccountId = undefined;
+    this.invoiceList = [];
     await this.execute(async () => {
       await this.refreshAll();
       await this.reloadVisibleData();
@@ -157,11 +188,18 @@ export class AppComponent implements OnInit {
   }
 
   async changeMonth(): Promise<void> {
-    if (!this.month) return;
+    if (!this.month) {
+      this.month = this.dashboard?.month ?? this.currentMonth();
+      return;
+    }
     this.resetPeriodFilters();
+    this.searchPageIndex = 0;
+    this.selectedIds = [];
     await this.execute(async () => {
-      this.dashboard = await this.api.request<Dashboard>(`/dashboard?month=${encodeURIComponent(this.month)}`);
-      if (this.activeTab === 'search') await this.loadSearch();
+      const dashboard = await this.api.request<Dashboard>(`/dashboard?month=${encodeURIComponent(this.month)}`);
+      if (dashboard.month !== this.month) return;
+      if (this.searchPage) await this.loadSearch();
+      if (dashboard.month === this.month) this.dashboard = dashboard;
       if (this.activeTab === 'budgets') await this.loadBudgets();
     });
   }
@@ -175,13 +213,11 @@ export class AppComponent implements OnInit {
 
   async switchTab(tab: string): Promise<void> {
     this.activeTab = tab;
+    this.selectedIds = [];
+    if (tab !== 'home' && this.showFilters) this.toggleFilters();
     this.error = '';
     await this.execute(async () => {
-      if (tab === 'search') {
-        this.searchPageIndex = 0;
-        this.searchFilters = { ...this.newSearchFilters(), from: this.monthStart(), to: this.monthEnd() };
-        await this.loadSearch();
-      } else if (tab === 'reports') {
+      if (tab === 'reports') {
         this.reportFilters = { ...this.newReportFilters(), from: this.monthStart(), to: this.monthEnd() };
       } else if (tab === 'budgets') {
         await this.loadBudgets();
@@ -199,18 +235,22 @@ export class AppComponent implements OnInit {
       this.api.request<Dashboard>(`/dashboard?month=${encodeURIComponent(this.month)}`)
     ]);
     this.cards = cards;
-    this.accounts = accounts;
+    this.accounts = accounts.sort((a, b) => a.id - b.id);
+    if (this.selectedAccountId != null && !this.activeAccounts.some(account => account.id === this.selectedAccountId)) {
+      this.selectedAccountId = undefined;
+    }
     this.categories = categories;
-    this.dashboard = dashboard;
+    if (dashboard.month === this.month) this.dashboard = dashboard;
   }
 
   private async reloadVisibleData(): Promise<void> {
-    if (this.activeTab === 'search') await this.loadSearch();
+    if (this.searchPage) await this.loadSearch();
     if (this.activeTab === 'budgets') await this.loadBudgets();
     if (this.activeTab === 'history') await this.loadHistory(true);
   }
 
   private async reloadAfterChange(): Promise<void> {
+    this.selectedIds = [];
     await this.refreshAll();
     await this.reloadVisibleData();
   }
@@ -307,12 +347,14 @@ export class AppComponent implements OnInit {
   }
 
   repetitionLabel(entry: Entry): string {
-    if (entry.repetition === 'FIXO') return ` · ${entry.sequence}ª ocorrência`;
-    if (entry.count > 1) return ` · ${entry.sequence}/${entry.count}`;
-    return '';
+    if (entry.repetition === 'FIXO') return 'Fixo';
+    if (entry.repetition === 'PARCELADO') return `Parcelado ${entry.sequence}/${entry.count}`;
+    return 'Único';
   }
 
   openEntry(entry?: Entry): void {
+    const cardId = entry ? entry.cardId : this.activeTab === 'invoice' ? this.invoiceCardId : null;
+    const accountId = this.accountId ?? (this.activeAccounts.length === 1 ? this.activeAccounts[0].id : null);
     this.currentEntry = entry || null;
     this.modalTitle = entry ? 'Editar lançamento' : 'Novo lançamento';
     this.form = {
@@ -320,10 +362,8 @@ export class AppComponent implements OnInit {
       amount: entry?.amount ?? '',
       date: entry?.date || this.today(),
       kind: entry?.kind || 'DESPESA',
-      accountId: entry && entry.accountId !== null
-        ? String(entry.accountId)
-        : !entry?.cardId && this.activeAccounts.length === 1 ? String(this.activeAccounts[0].id) : '',
-      cardId: entry?.cardId ? String(entry.cardId) : '',
+      accountId: cardId ? '' : String((entry ? entry.accountId : accountId) ?? ''),
+      cardId: cardId ? String(cardId) : '',
       categoryId: entry?.categoryId ? String(entry.categoryId) : '',
       notes: entry?.notes || '',
       paid: entry?.paid || false,
@@ -343,8 +383,8 @@ export class AppComponent implements OnInit {
   selectEntryCard(value: string | number): void {
     if (value) {
       this.form.accountId = '';
-    } else if (this.activeAccounts.length === 1) {
-      this.form.accountId = String(this.activeAccounts[0].id);
+    } else if (this.accountId || this.activeAccounts.length === 1) {
+      this.form.accountId = String(this.accountId ?? this.activeAccounts[0].id);
     }
   }
 
@@ -456,12 +496,14 @@ export class AppComponent implements OnInit {
     this.modalKind = 'moveEntry';
   }
 
-  async openInvoice(invoice: Invoice): Promise<void> {
-    await this.execute(async () => {
-      this.currentInvoice = await this.api.request<Invoice>(`/invoices/${invoice.id}`);
-      this.modalTitle = `Fatura · ${this.currentInvoice.month}`;
-      this.modalKind = 'invoiceDetails';
-    });
+  async openInvoice(cardId: number, month = this.month): Promise<void> {
+    if (month !== this.month) {
+      this.month = month;
+      await this.changeMonth();
+      if (this.error) return;
+    }
+    this.invoiceCardId = cardId;
+    await this.switchTab('invoice');
   }
 
   async openPayment(invoice: Invoice): Promise<void> {
@@ -510,10 +552,6 @@ export class AppComponent implements OnInit {
       this.notice = 'Pagamento excluído.';
       await this.refreshAll();
     });
-  }
-
-  async payCurrentInvoice(): Promise<void> {
-    if (this.currentInvoice) await this.openPayment(this.currentInvoice);
   }
 
   async showAttachments(entry: Entry): Promise<void> {
@@ -748,7 +786,7 @@ export class AppComponent implements OnInit {
   }
 
   private newSearchFilters(): any {
-    return { from: this.monthStart(), to: this.monthEnd(), query: '', kind: '', paid: '', accountId: '', cardId: '', categoryId: '' };
+    return { from: this.monthStart(), to: this.monthEnd(), query: '', kind: '', paid: '', categoryId: '' };
   }
 
   private newReportFilters(): any {
@@ -756,14 +794,20 @@ export class AppComponent implements OnInit {
   }
 
   async loadSearch(): Promise<void> {
-    const params = new URLSearchParams();
-    for (const key of ['from', 'to', 'query', 'kind', 'paid', 'accountId', 'cardId', 'categoryId']) {
+    const params = new URLSearchParams({ excludeCards: 'true' });
+    if (this.accountId) params.set('accountId', String(this.accountId));
+    for (const key of ['from', 'to', 'query', 'kind', 'paid', 'categoryId']) {
       const value = this.searchFilters[key];
       if (value !== '' && value !== null && value !== undefined) params.set(key, String(value));
     }
     params.set('page', String(this.searchPageIndex));
     params.set('size', '50');
-    this.searchPage = await this.api.request<EntryPage>(`/entries?${params.toString()}`);
+    const filters = this.searchFilters;
+    const account = this.accountId;
+    const month = this.month;
+    const result = await this.api.request<EntryPage>(`/entries?${params.toString()}`);
+    if (filters !== this.searchFilters || account !== this.accountId || month !== this.month) return;
+    this.searchPage = result;
     this.selectedIds = [];
   }
 
