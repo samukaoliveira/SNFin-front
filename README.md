@@ -30,7 +30,7 @@ Conecte o front e a API à mesma rede Docker criada pelo usuário. O Nginx usa o
 
 O front usa `API_UPSTREAM=snfin-api:8080` por padrão. Na VPS, os dois contêineres usam a rede `snfin-network`. A porta `12000` é a porta publicada no host. Entre contêineres, use a porta interna `8080`.
 
-Para manter a compatibilidade com imagens anteriores, inclua `--env API_UPSTREAM=snfin-api:8080` após `--env-file /opt/snfin-novo/.env` no `docker run` do front. Recrie o contêiner do front para aplicar a alteração. Se mudar o nome da API, use o novo nome e a porta interna, sem `http://`.
+Para manter a compatibilidade com imagens anteriores, passe `--env API_UPSTREAM=snfin-api:8080` no `docker run` do front. Remova `--env-file /opt/snfin-novo/.env` desse comando, pois o arquivo contém as credenciais do banco da API. Recrie o contêiner do front para aplicar a alteração. Se mudar o nome da API, use o novo nome e a porta interna, sem `http://`.
 
 Para conferir os nomes e as redes e testar o caminho completo pela porta local usada em `nginx/snfin-novo.vps.conf`, execute na VPS
 
