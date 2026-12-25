@@ -13,6 +13,6 @@ COPY nginx/default.conf.template /etc/nginx/default.conf.template
 COPY docker-entrypoint.sh /docker-entrypoint-custom.sh
 RUN chmod +x /docker-entrypoint-custom.sh
 
-ENV API_UPSTREAM=contas-java:8080
+ENV API_UPSTREAM=snfin-api:8080
 EXPOSE 80
 ENTRYPOINT ["/docker-entrypoint-custom.sh"]

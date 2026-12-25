@@ -23,3 +23,20 @@ npm run build
 ```
 
 O front-end usa a API REST do projeto `contas-java`. Em produção, sirva o diretório gerado pelo mesmo host da API ou configure o proxy do servidor web para encaminhar as rotas `/api`.
+
+## Nginx no Docker
+
+Conecte o front e a API à mesma rede Docker criada pelo usuário. O Nginx usa o DNS interno do Docker para localizar a API ao encaminhar requisições a `/api/` e `/health`. A página inicial pode carregar mesmo quando a API está fora do ar.
+
+O front usa `API_UPSTREAM=snfin-api:8080` por padrão. Na VPS, os dois contêineres usam a rede `snfin-network`. A porta `12000` é a porta publicada no host. Entre contêineres, use a porta interna `8080`.
+
+Para manter a compatibilidade com imagens anteriores, inclua `--env API_UPSTREAM=snfin-api:8080` após `--env-file /opt/snfin-novo/.env` no `docker run` do front. Recrie o contêiner do front para aplicar a alteração. Se mudar o nome da API, use o novo nome e a porta interna, sem `http://`.
+
+Para conferir os nomes e as redes e testar o caminho completo pela porta local usada em `nginx/snfin-novo.vps.conf`, execute na VPS
+
+```bash
+docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Networks}}\t{{.Status}}'
+curl -fsS http://127.0.0.1:13000/health
+```
+
+O retorno esperado é `{"status":"UP"}`. Se o Nginx registrar `could not be resolved`, confira o nome ou alias da API na rede compartilhada. Se registrar `connection refused`, confira a porta e a inicialização do Java.
